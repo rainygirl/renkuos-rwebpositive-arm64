@@ -7,7 +7,6 @@ WebPositive를 arm64로 크로스 컴파일했습니다.
 여기 있습니다.
 
 English version: [`README.md`](README.md).
-포팅 과정과 측정값, 남은 문제: [`AGENTS.md`](AGENTS.md).
 
 ![네이버 뉴스](screenshots/news-naver-arm64.png)
 
@@ -15,7 +14,7 @@ English version: [`README.md`](README.md).
 
 기계에 네트워크가 된다면 이게 가장 간단합니다 -- 다만 두 가지를 먼저
 확인해야 합니다. 둘 다 확인 안 하면 `pkgman add-repo`가 이유를 알기 힘든
-방식으로 실패합니다. 왜 필요한지는 `AGENTS.md`를 보십시오.
+방식으로 실패합니다.
 
 **1. 시계부터 맞추십시오.** 이 프로젝트가 시험해본 arm64 이미지는 전부
 부팅하면 `Thu Jan 1 00:04:30 GMT 1970`로 나왔고, 그 시각으로는 인터넷의
@@ -199,7 +198,7 @@ Media Kit이 온전한 이미지(minimum이 아니라 regular/desktop 빌드)라
   패키지는 전부 zlib이고, 설치 스크립트는 아닌 것을 거부합니다. `.hpkg`의
   18-19번째 바이트가 zlib이면 `0001`, zstd면 `0002`입니다.
 
-이 패키지들은 r1~beta6에 `AGENTS.md`의 패치를 더한 트리로 빌드했고, arm64
+이 패키지들은 r1~beta6에 이 프로젝트의 패치를 더한 트리로 빌드했고, arm64
 nightly는 master입니다. 순정 hrev59628 nightly는 이 맥의 QEMU에서 부팅되지
 않아(hvf에서는 로더가 커널 진입에서 폴트, TCG에서는 업스트림 xhci 버그로
 자기 디스크를 못 찾음) 설치 스크립트는 브라우저를 들어낸 arm64 Haiku 시스템에서
@@ -231,8 +230,7 @@ export FS_SHELL_COMMAND=/path/to/generated.arm64/objects/linux/arm64/release/too
 ![Haiku를 한 번도 부팅하지 않고 외부에서 넣은 뒤 Applications 메뉴에 나타난 WebPositive](screenshots/injected-webpositive-menu-arm64.png)
 
 두 도구 모두 Haiku 소스 트리의 호스트 도구 빌드 산출물이지, 따로 설치하는
-것이 아닙니다 -- 이 프로젝트가 쓰는 사본이 어디서 나오는지는 `AGENTS.md`를
-보십시오. 대상에 이미 Media Kit이 온전하다면(위 참고) `-m`을 붙여
+것이 아닙니다. 대상에 이미 Media Kit이 온전하다면(위 참고) `-m`을 붙여
 `libmedia_bootstrap`을 빼십시오.
 
 ## Haiku arm64 이미지를 QEMU로 실행하기

@@ -8,16 +8,13 @@ HaikuWebKit 1.10.0, cross-compiled for arm64.
 The official Haiku arm64 images do not ship a browser, so there is an
 installer here that puts one on them.
 
-Porting notes, measurements and open problems: [`AGENTS.md`](AGENTS.md).
-
 ![Naver News](screenshots/news-naver-arm64.png)
 
 ## Installing with pkgman
 
 If the machine has a network connection, this is the simplest way -- but
 two things about the image need checking first, because both cause
-`pkgman add-repo` to fail with no useful-looking error. See `AGENTS.md`
-for why each of these is necessary.
+`pkgman add-repo` to fail with no useful-looking error.
 
 **1. Set the clock.** Every arm64 image this project has tested comes up
 reading `Thu Jan 1 00:04:30 GMT 1970`, and no certificate on the real
@@ -205,7 +202,7 @@ installing it anyway would be a problem, not just a waste.
   package shipped here is zlib, and the installer refuses anything that is
   not. Bytes 18-19 of an `.hpkg` are `0001` for zlib, `0002` for zstd.
 
-These packages are built against r1~beta6 plus the patches in `AGENTS.md`;
+These packages are built against r1~beta6 plus this project's patches;
 the arm64 nightlies are master. The stock hrev59628 nightly does not boot in
 QEMU on this Mac (under hvf the loader faults at kernel entry; under TCG the
 upstream xhci bug stops it finding its own disk), so the installer was tested
@@ -240,9 +237,8 @@ export FS_SHELL_COMMAND=/path/to/generated.arm64/objects/linux/arm64/release/too
 ![WebPositive in the Applications menu after a pure external injection, no Haiku boot in between](screenshots/injected-webpositive-menu-arm64.png)
 
 Both tools are host-tool build products of a Haiku source tree, not
-something to install separately -- see `AGENTS.md` for where this project's
-own copies come from, and pass `-m` to skip `libmedia_bootstrap` if the
-target already has a full Media Kit (see above).
+something to install separately. Pass `-m` to skip `libmedia_bootstrap` if
+the target already has a full Media Kit (see above).
 
 ## Running a Haiku arm64 image in QEMU
 
