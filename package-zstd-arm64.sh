@@ -41,6 +41,30 @@ ZSTD_SOURCE_HPKG="${ZSTD_SOURCE_HPKG:-$WK/zstd_source-$VER-$REV-source.hpkg}"
 
 PKG=$(find "$G/objects/linux" -name package -type f -perm -u+x 2>/dev/null | head -1)
 [ -n "$PKG" ] || { echo "no package tool under $G/objects/linux -- build it with: cd $G && jam -q '<build>package'" >&2; exit 1; }
+# The Linux build of `package` keeps file attributes in its build tree's
+# attribute emulation, <generated>/attributes/<inode>/, which never forgets
+# a deleted file's: a staged file that gets a reused inode would carry a
+# stranger's type, signature or icon into the package. So the tool runs
+# with a private copy of its libraries whose emulation uses an empty
+# directory of this run (the path built into libroot_build.so swapped for
+# one of the same length); the build tree's database is neither read nor
+# changed. These packages need no file attributes, and must have none.
+ATTRW=$(mktemp -d /tmp/pkgattrs.XXXXXX)
+trap 'rm -rf "$ATTRW"' EXIT
+mkdir "$ATTRW/lib" && cp "$(dirname "$PKG")"/../../../../lib/*.so "$ATTRW/lib/"
+attrdb_old=$(grep -ao '/[[:alnum:]/._-]*/attributes' "$ATTRW/lib/libroot_build.so" | head -1)
+attrdb_new="$ATTRW/a"; while [ ${#attrdb_new} -lt ${#attrdb_old} ]; do attrdb_new="${attrdb_new}a"; done
+[ -n "$attrdb_old" ] && [ ${#attrdb_new} -eq ${#attrdb_old} ] || { echo "cannot redirect $attrdb_old" >&2; exit 1; }
+OLD_DB=$attrdb_old NEW_DB=$attrdb_new perl -0777 -pi -e 's/\Q$ENV{OLD_DB}\E\0/$ENV{NEW_DB}\0/' "$ATTRW/lib/libroot_build.so"
+grep -q "$attrdb_new" "$ATTRW/lib/libroot_build.so" && mkdir "$attrdb_new"
+export LD_LIBRARY_PATH=$ATTRW/lib
+no_attrs() {
+	if [ "$("$PKG" list -a "$1" | grep -c '^ *<' || true)" != 0 ]; then
+		echo "$1 has file attributes:" >&2
+		"$PKG" list -a "$1" | grep -B1 '^ *<' >&2
+		exit 1
+	fi
+}
 [ -x "$CROSS/bin/aarch64-unknown-haiku-gcc" ] || { echo "no arm64 cross compiler at $CROSS" >&2; exit 1; }
 
 mkdir -p "$WK"
@@ -165,6 +189,8 @@ EOF
 rm -f "$OUTDIR/zstd-$VER-$REV-arm64.hpkg" "$OUTDIR/zstd_devel-$VER-$REV-arm64.hpkg"
 ( cd "$B" && "$PKG" create -q "$OUTDIR/zstd-$VER-$REV-arm64.hpkg" )
 ( cd "$D" && "$PKG" create -q "$OUTDIR/zstd_devel-$VER-$REV-arm64.hpkg" )
+no_attrs "$OUTDIR/zstd-$VER-$REV-arm64.hpkg"
+no_attrs "$OUTDIR/zstd_devel-$VER-$REV-arm64.hpkg"
 
 # ---- sources --------------------------------------------------------------
 if [ -f "$ZSTD_SOURCE_HPKG" ]; then

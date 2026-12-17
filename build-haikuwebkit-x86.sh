@@ -30,6 +30,26 @@ TARBALL="${TARBALL:-/root/haikuwebkit-1.9.19.tar.gz}"
 OFFICIAL="${OFFICIAL:-/root/x86pkgs/haikuwebkit_x86-1.9.19-2-x86_gcc2.hpkg}"
 PACKAGE_TOOL="${PACKAGE_TOOL:-/root/gen-a64/objects/linux/x86_64/release/tools/package/package}"
 REVISION="${REVISION:-3}"
+# The Linux build of `package` keeps file attributes in its build tree's
+# attribute emulation, <generated>/attributes/<inode>/, which never forgets
+# a deleted file's: a file that gets a reused inode would carry a stranger's
+# type, signature or icon into the package. So the tool runs with a private
+# copy of its libraries whose emulation uses an empty directory of this run
+# (the path built into libroot_build.so swapped for one of the same length);
+# the build tree's database is neither read nor changed. Only the license
+# file taken from the official package may carry attributes (its own).
+private_attribute_db() {
+	ATTRW=$(mktemp -d /tmp/pkgattrs.XXXXXX)
+	trap 'rm -rf "$ATTRW"' EXIT
+	mkdir "$ATTRW/lib" && cp "$(dirname "$PACKAGE_TOOL")"/../../../../lib/*.so "$ATTRW/lib/"
+	local old new
+	old=$(grep -ao '/[[:alnum:]/._-]*/attributes' "$ATTRW/lib/libroot_build.so" | head -1)
+	new="$ATTRW/a"; while [ ${#new} -lt ${#old} ]; do new="${new}a"; done
+	[ -n "$old" ] && [ ${#new} -eq ${#old} ] || { echo "cannot redirect $old" >&2; exit 1; }
+	OLD_DB=$old NEW_DB=$new perl -0777 -pi -e 's/\Q$ENV{OLD_DB}\E\0/$ENV{NEW_DB}\0/' "$ATTRW/lib/libroot_build.so"
+	grep -q "$new" "$ATTRW/lib/libroot_build.so" && mkdir "$new"
+	export LD_LIBRARY_PATH=$ATTRW/lib
+}
 JOBS="${JOBS:-9}"
 STEP="${1:-all}"
 
@@ -186,6 +206,13 @@ step_package() {
 		{ echo "   could not set the revision in .PackageInfo" >&2; exit 1; }
 	"$PACKAGE_TOOL" create -C "$PKGDIR" \
 		"$WK/haikuwebkit_x86-1.9.19-$REVISION-x86_gcc2.hpkg"
+	# attributes only on the official license file
+	if "$PACKAGE_TOOL" list -a "$WK/haikuwebkit_x86-1.9.19-$REVISION-x86_gcc2.hpkg" |
+		awk '/^ *</ { if (e !~ /^ *WebKit Apple +[0-9]/) bad = 1; next } { e = $0 } END { exit !bad }'; then
+		echo "   the package has file attributes outside data/licenses/WebKit Apple:" >&2
+		"$PACKAGE_TOOL" list -a "$WK/haikuwebkit_x86-1.9.19-$REVISION-x86_gcc2.hpkg" | grep -B1 '^ *<' >&2
+		exit 1
+	fi
 }
 
 step_verify() {
@@ -211,6 +238,8 @@ step_verify() {
 		exit 1
 	fi
 }
+
+[ ! -x "$PACKAGE_TOOL" ] || private_attribute_db
 
 case "$STEP" in
 sysroot)   step_sysroot ;;

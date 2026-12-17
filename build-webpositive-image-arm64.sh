@@ -97,16 +97,41 @@ prepare() {
 	#     with no error anywhere. Re-create those with the build's own package
 	#     tool, which writes zlib. Bytes 18-19 of the file hold the field.
 	PKGTOOL=$(find "$G/objects/linux" /root/gen-arm64/objects/linux -name package -type f -perm -u+x 2>/dev/null | head -1)
+	#     The tool keeps file attributes in its build tree's attribute
+	#     emulation, <generated>/attributes/<inode>/, which never forgets a
+	#     deleted file's: an extracted file that gets a reused inode would
+	#     come out with a stranger's attributes, and these extractions would
+	#     leave theirs behind. So it runs with a private copy of its libraries
+	#     whose emulation uses an empty directory (the path built into
+	#     libroot_build.so swapped for one of the same length), emptied for
+	#     each package, and the new package must have exactly the original's
+	#     file attributes.
+	ATTRW=$(mktemp -d /tmp/pkgattrs.XXXXXX)
+	mkdir "$ATTRW/lib" && cp "$(dirname "$PKGTOOL")"/../../../../lib/*.so "$ATTRW/lib/"
+	attrdb_old=$(grep -ao '/[[:alnum:]/._-]*/attributes' "$ATTRW/lib/libroot_build.so" | head -1)
+	attrdb_new="$ATTRW/a"; while [ ${#attrdb_new} -lt ${#attrdb_old} ]; do attrdb_new="${attrdb_new}a"; done
+	[ -n "$attrdb_old" ] && [ ${#attrdb_new} -eq ${#attrdb_old} ] || { echo "cannot redirect $attrdb_old" >&2; exit 1; }
+	OLD_DB=$attrdb_old NEW_DB=$attrdb_new perl -0777 -pi -e 's/\Q$ENV{OLD_DB}\E\0/$ENV{NEW_DB}\0/' "$ATTRW/lib/libroot_build.so"
+	grep -q "$attrdb_new" "$ATTRW/lib/libroot_build.so" && mkdir "$attrdb_new"
+	pkgtool() { LD_LIBRARY_PATH="$ATTRW/lib" "$PKGTOOL" "$@"; }
+	file_attrs() {
+		pkgtool list -a "$1" |
+			awk '/^ *</ { print e " " $0; next } { e = $0; sub(/ +[0-9].*/, "", e) }' | LC_ALL=C sort
+	}
 	for hp in "$G"/download/*.hpkg; do
 		[ -f "$hp" ] || continue
 		[ "$(od -A n -t x1 -j 18 -N 2 "$hp" | tr -d ' ')" = "0002" ] || continue
 		T=$(mktemp -d)
-		( cd "$T" && "$PKGTOOL" extract "$hp" >/dev/null && "$PKGTOOL" create -q "$T.hpkg" )
+		find "$attrdb_new" -mindepth 1 -delete
+		( cd "$T" && pkgtool extract "$hp" >/dev/null && pkgtool create -q "$T.hpkg" )
+		[ "$(file_attrs "$hp")" = "$(file_attrs "$T.hpkg")" ] ||
+			{ echo "re-created $(basename "$hp") has other file attributes than the original" >&2; exit 1; }
 		cp -f "$hp" "$hp.zstd-original"
 		mv -f "$T.hpkg" "$hp"
 		rm -rf "$T"
 		echo "re-created $(basename "$hp") with zlib compression"
 	done
+	rm -rf "$ATTRW"
 
 	# 3. UserBuildConfig: everything the image gets beyond @minimum-anyboot.
 	#    The RENKU_* lines reproduce what build-renku-arm64.sh writes, so the
